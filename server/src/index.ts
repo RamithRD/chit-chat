@@ -19,17 +19,36 @@ app.use(
   express.static(fileURLToPath(new URL('../../client/dist', import.meta.url))),
 );
 
-await migrate();
+try {
+  await migrate();
+} catch (err) {
+  console.error('migration failed, exiting', err);
+  process.exit(1);
+}
 
 const server = app.listen(config.port, () => {
   console.log(`listening on :${config.port}`);
 });
 
-// Docker stops a container with SIGTERM and SIGKILLs it after a grace period.
-// Draining requests and the pool first avoids dropped responses and aborted
-// Postgres connections on every deploy or `docker compose down`.
-process.on('SIGTERM', () => {
+let shuttingDown = false;
+
+function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received, shutting down`);
+
+  // If draining stalls (a hung request, a dead database), exit anyway before
+  // Docker's 10s grace period ends in SIGKILL, which would skip all cleanup.
+  const force = setTimeout(() => process.exit(1), 8000);
+  force.unref();
+
+  // Let in-flight requests finish and close the pool cleanly, so a deploy or
+  // `docker compose down` does not drop responses or abort Postgres connections.
+  // `docker compose down` does not drop responses or abort Postgres connections.
   server.close(() => {
-    void pool.end().then(() => process.exit(0));
+    void pool.end().finally(() => process.exit(0));
   });
-});
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
