@@ -1,0 +1,5 @@
+# Dev only: publishes Postgres so the server can run on the host with `npm run dev`.
+services:
+  db:
+    ports:
+      - '5432:5432'
