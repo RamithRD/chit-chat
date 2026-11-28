@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: postgres://chitchat:${POSTGRES_PASSWORD:-chitchat}@db:5432/chitchat
+    depends_on:
+      db:
+        # A started Postgres container refuses connections for its first few
+        # seconds. The app migrates on boot, so it must wait for the healthcheck
+        # below rather than for the container merely existing.
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: chitchat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chitchat}
+      POSTGRES_DB: chitchat
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chitchat -d chitchat']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:
