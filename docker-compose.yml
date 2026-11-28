@@ -1,3 +1,4 @@
+name: chitchat
 services:
   app:
     build: .
