@@ -188,6 +188,7 @@ Sent to all connected users when someone's first socket opens or their last sock
 | `invalid_content`   | `content` is empty or longer than 4000 characters       |
 | `invalid_recipient` | The recipient does not exist, or is the sender          |
 | `rate_limited`      | Too many messages in a short time                       |
+| `internal_error`    | The server could not process the event. Safe to retry   |
 
 For a malformed `message.send`, the error includes `clientMessageId` when that field itself was readable.
 
@@ -249,16 +250,19 @@ History returns the most recent `limit` messages of the chat, oldest first withi
 - `username` is 3 to 20 characters: lowercase letters, digits and underscores. The server lowercases it before saving, so `Ramith` and `ramith` are the same account.
 - `password` is 8 to 200 characters. Only a scrypt hash is stored.
 - The session cookie is named `sid`. It is httpOnly with `SameSite=Lax` and lasts 7 days. The database stores a SHA-256 hash of its value.
+- Logout always succeeds with `204`, with or without a valid session.
+- Logging in does not end other sessions, so one account can be signed in on several devices.
 
 ### HTTP errors
 
-| Status | Code                  | When                                         |
-| ------ | --------------------- | -------------------------------------------- |
-| 400    | `invalid_input`       | A field is missing or breaks the rules above |
-| 401    | `invalid_credentials` | Wrong username or password                   |
-| 401    | `unauthenticated`     | No valid session                             |
-| 404    | `not_found`           | The user in the path does not exist          |
-| 409    | `username_taken`      | The username is already registered           |
+| Status | Code                  | When                                               |
+| ------ | --------------------- | -------------------------------------------------- |
+| 400    | `invalid_input`       | A field is missing or breaks the rules above       |
+| 401    | `invalid_credentials` | Wrong username or password                         |
+| 401    | `unauthenticated`     | No valid session                                   |
+| 404    | `not_found`           | The route, or the user in the path, does not exist |
+| 409    | `username_taken`      | The username is already registered                 |
+| 500    | `internal_error`      | Something failed on the server. Safe to retry      |
 
 ## Known limitations
 

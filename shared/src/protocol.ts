@@ -119,7 +119,8 @@ export type ErrorCode =
   | 'invalid_payload'
   | 'invalid_content'
   | 'invalid_recipient'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'internal_error';
 
 export type ServerError = {
   type: 'error';
@@ -170,7 +171,8 @@ export type HttpErrorCode =
   | 'invalid_credentials'
   | 'unauthenticated'
   | 'not_found'
-  | 'username_taken';
+  | 'username_taken'
+  | 'internal_error';
 
 export type HttpError = {
   code: HttpErrorCode;
