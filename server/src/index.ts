@@ -1,23 +1,9 @@
-import { fileURLToPath } from 'node:url';
-import express from 'express';
+import { createApp } from './app.js';
 import { config } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
 
-const app = express();
-
-app.get('/health', async (_req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.json({ status: 'ok', db: 'up' });
-  } catch {
-    res.status(503).json({ status: 'error', db: 'down' });
-  }
-});
-
-app.use(
-  express.static(fileURLToPath(new URL('../../client/dist', import.meta.url))),
-);
+const app = createApp();
 
 try {
   await migrate();
@@ -43,7 +29,6 @@ function shutdown(signal: string) {
   force.unref();
 
   // Let in-flight requests finish and close the pool cleanly, so a deploy or
-  // `docker compose down` does not drop responses or abort Postgres connections.
   // `docker compose down` does not drop responses or abort Postgres connections.
   server.close(() => {
     void pool.end().finally(() => process.exit(0));
