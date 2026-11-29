@@ -8,6 +8,24 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://chitchat:chitchat@localhost:5432/chitchat
+    services:
+      # The auth tests run against a real Postgres rather than mocks. The
+      # healthcheck makes the job wait until it accepts connections.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: chitchat
+          POSTGRES_PASSWORD: chitchat
+          POSTGRES_DB: chitchat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chitchat -d chitchat"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
