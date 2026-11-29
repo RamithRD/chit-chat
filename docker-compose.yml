@@ -6,6 +6,7 @@ services:
       - '3000:3000'
     environment:
       DATABASE_URL: postgres://chitchat:${POSTGRES_PASSWORD:-chitchat}@db:5432/chitchat
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:
       db:
         # A started Postgres container refuses connections for its first few
