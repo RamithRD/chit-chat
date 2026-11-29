@@ -12,6 +12,8 @@ This document is the contract between the client and the server. The types in
 
 ## Shared objects
 
+All ids are strings in JSON. Message ids come from a 64-bit database sequence, which can exceed what a JavaScript number holds safely. All timestamps are ISO 8601 in UTC and are set by the server.
+
 ### Message
 
 ```json
@@ -26,12 +28,12 @@ This document is the contract between the client and the server. The types in
 }
 ```
 
-`content` is 1 to 4000 characters. `deliveredAt` and `readAt` are `null` until they actually happen. A message pushed live and a message loaded from history follows the same structure.
+`content` is 1 to 4000 characters. `deliveredAt` and `readAt` are `null` until they actually happen. A message pushed live and a message loaded from history follow the same structure.
 
 ### User
 
 ```json
-{ "id": "11", "username": "Ramith" }
+{ "id": "11", "username": "ramith" }
 ```
 
 ## WebSocket
@@ -95,7 +97,8 @@ Sent when the user starts typing and again when they stop. Never saved.
 ```
 
 Sent after a reconnect. `afterMessageId` is the highest message id the tab
-already has. The server replies with `sync.result`.
+already has. A tab with no messages yet sends `"0"`. The server replies with
+`sync.result`.
 
 ### Server to client
 
@@ -177,13 +180,16 @@ Sent to all connected users when someone's first socket opens or their last sock
 
 `clientMessageId` is present only when the error is about a `message.send`, so the client can mark that message as failed.
 
-| Code                | When                                              |
-| ------------------- | ------------------------------------------------- |
-| `invalid_json`      | The frame was not valid JSON                      |
-| `unknown_type`      | The `type` is not in this document                |
-| `invalid_content`   | `content` is empty or longer than 4000 characters |
-| `invalid_recipient` | The recipient does not exist, or is the sender    |
-| `rate_limited`      | Too many messages in a short time                 |
+| Code                | When                                                    |
+| ------------------- | ------------------------------------------------------- |
+| `invalid_json`      | The frame was not valid JSON                            |
+| `unknown_type`      | The `type` is not in this document                      |
+| `invalid_payload`   | The `type` is known but a field is missing or malformed |
+| `invalid_content`   | `content` is empty or longer than 4000 characters       |
+| `invalid_recipient` | The recipient does not exist, or is the sender          |
+| `rate_limited`      | Too many messages in a short time                       |
+
+For a malformed `message.send`, the error includes `clientMessageId` when that field itself was readable.
 
 ## Flows
 
@@ -218,8 +224,9 @@ Sender tab            Server                 Recipient tab
 3. The server replies with `sync.result`.
 4. The tab resends any `message.send` that never received an ack.
 5. The tab sends `message.delivered` for what it just received.
-   A live `message.new` can arrive between steps 1 and 3. The client ignores any
-   message id it already has.
+
+A live `message.new` can arrive between steps 1 and 3. The client ignores any
+message id it already has.
 
 ## HTTP
 
@@ -237,8 +244,25 @@ Errors are `{ "code": "...", "detail": "..." }` with a matching status code.
 
 History returns the most recent `limit` messages of the chat, oldest first within the reply. `limit` defaults to 50 and is capped at 100. Passing `beforeMessageId` returns the page of older messages before that one.
 
+### Accounts and sessions
+
+- `username` is 3 to 20 characters: lowercase letters, digits and underscores. The server lowercases it before saving, so `Ramith` and `ramith` are the same account.
+- `password` is 8 to 200 characters. Only a scrypt hash is stored.
+- The session cookie is named `sid`. It is httpOnly with `SameSite=Lax` and lasts 7 days. The database stores a SHA-256 hash of its value.
+
+### HTTP errors
+
+| Status | Code                  | When                                         |
+| ------ | --------------------- | -------------------------------------------- |
+| 400    | `invalid_input`       | A field is missing or breaks the rules above |
+| 401    | `invalid_credentials` | Wrong username or password                   |
+| 401    | `unauthenticated`     | No valid session                             |
+| 404    | `not_found`           | The user in the path does not exist          |
+| 409    | `username_taken`      | The username is already registered           |
+
 ## Known limitations
 
 - `sync` works by message id. A delivered or read change on an older message that happened while a tab was offline is not replayed. It corrects itself the next time that chat's history is loaded.
-- Presence is sent to every connected user, would need to be limited to contacts at scale.
+- Presence is sent to every connected user, and would need to be limited to contacts at scale.
 - Typing and presence are best effort and are not saved.
+- Message ids are assigned at insert, not at commit. Two messages saved at the same instant can become visible in the opposite order, so a `sync` running at that moment could skip one. The window is very small with single-statement inserts.
