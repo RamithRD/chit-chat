@@ -22,10 +22,12 @@ with PostgreSQL and a React client. It is an npm-workspaces monorepo (`shared`,
 ## Boundaries
 
 Always:
+
 - Keep changes small and focused on the task.
 - Run typecheck, lint and test before reporting done, and report the results.
 
 Ask first:
+
 - Adding or upgrading a dependency.
 - Changing the message protocol, the database schema, authentication,
   or anything under `server/src/realtime` and `client/src/socket.ts`.
@@ -33,6 +35,7 @@ Ask first:
 - Anything ambiguous or in conflict with `docs/PROTOCOL.md`.
 
 Never:
+
 - Commit or push. Leave changes in the working tree for review.
 - Edit an applied migration. Add a new one instead.
 - Put secrets in the repo.
