@@ -4,6 +4,7 @@
 
 import {
   MAX_CONTENT_LENGTH,
+  TYPING_TIMEOUT_MS,
   type Message,
   type MessageSend,
   type ServerEvent,
@@ -64,6 +65,8 @@ export function useChat(user: User, onSignedOut: () => void) {
   // every render.
   const deliveredUpTo = useRef(new Map<string, string>());
   const readUpTo = useRef(new Map<string, string>());
+  // One running timer per contact who is typing.
+  const typingTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   // Callbacks registered once with the socket need the latest values.
   const stateRef = useRef(state);
@@ -116,10 +119,53 @@ export function useChat(user: User, onSignedOut: () => void) {
     }
   }, []);
 
+  // The oldest page before the ones already loaded. Rejects when the
+  // request fails, so the button that asked can show it.
+  const loadEarlier = useCallback(async (contactId: string) => {
+    const oldest = chatWith(stateRef.current, contactId).messages[0];
+    if (!oldest) return;
+    try {
+      const page = await fetchHistory(contactId, oldest.id);
+      // The chat was emptied and reloaded while this was on its way (see
+      // historyInvalidated). The page no longer joins up with what is
+      // shown, so it is dropped.
+      const oldestNow = chatWith(stateRef.current, contactId).messages[0];
+      if (oldestNow?.id !== oldest.id) return;
+      dispatch({
+        type: 'historyLoaded',
+        contactId,
+        messages: page.messages,
+        hasMore: page.hasMore,
+      });
+    } catch (err) {
+      if (isSignedOut(err)) return onSignedOutRef.current();
+      throw err;
+    }
+  }, []);
+
   // One socket for as long as the user is signed in.
   useEffect(() => {
+    const timers = typingTimers.current;
+
+    // The "stopped typing" event can be lost, for example when the other
+    // person closes their laptop. Without this the indicator would stay
+    // on for good.
+    function restartTypingTimer(contactId: string, isTyping: boolean) {
+      clearTimeout(timers.get(contactId));
+      timers.delete(contactId);
+      if (!isTyping) return;
+      const timer = setTimeout(() => {
+        timers.delete(contactId);
+        dispatch({ type: 'typingExpired', contactId });
+      }, TYPING_TIMEOUT_MS);
+      timers.set(contactId, timer);
+    }
+
     function onEvent(event: ServerEvent) {
       dispatch({ type: 'server', event });
+      if (event.type === 'typing') {
+        restartTypingTimer(event.senderId, event.isTyping);
+      }
 
       // Someone this tab has never heard of: they registered after the
       // contact list was loaded. Fetching it again makes them appear.
@@ -169,6 +215,8 @@ export function useChat(user: User, onSignedOut: () => void) {
     return () => {
       socket.close();
       socketRef.current = null;
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
     };
   }, [user.id, loadContacts]);
 
@@ -256,6 +304,11 @@ export function useChat(user: User, onSignedOut: () => void) {
     socketRef.current?.sendMessage(event);
   }, []);
 
+  // Best effort: dropped when offline, like every typing event.
+  const sendTyping = useCallback((recipientId: string, isTyping: boolean) => {
+    socketRef.current?.send({ type: 'typing', recipientId, isTyping });
+  }, []);
+
   const retryMessage = useCallback(
     (recipientId: string, clientMessageId: string) => {
       const pending = chatWith(stateRef.current, recipientId).pending.find(
@@ -278,8 +331,10 @@ export function useChat(user: User, onSignedOut: () => void) {
     contactsError,
     reloadContacts: loadContacts,
     reloadHistory: loadHistory,
+    loadEarlier,
     selectChat,
     sendMessage,
+    sendTyping,
     retryMessage,
   };
 }
