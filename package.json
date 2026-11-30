@@ -15,11 +15,12 @@
     "dev": "concurrently -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build --workspaces",
     "pretypecheck": "npm run build -w shared",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p scripts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "pretest": "npm run build -w shared",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
