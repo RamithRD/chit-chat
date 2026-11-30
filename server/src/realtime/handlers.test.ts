@@ -24,8 +24,10 @@ type MessageRow = {
 
 async function rowsFrom(senderId: string): Promise<MessageRow[]> {
   const { rows } = await pool.query<MessageRow>(
+    // Ordered by the bigint column. A bare "order by id" would pick up the
+    // text alias above and sort "100" before "99".
     `select id::text as id, content, delivered_at, read_at
-       from messages where sender_id = $1 order by id`,
+       from messages where sender_id = $1 order by messages.id`,
     [senderId],
   );
   return rows;
