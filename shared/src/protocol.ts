@@ -153,11 +153,12 @@ export type UserResponse = {
   user: User;
 };
 
-export type UserWithPresence = User & { isOnline: boolean };
+// A user as shown in the caller's list of people to chat with.
+export type Contact = User & { isOnline: boolean; unreadCount: number };
 
 // Reply from GET /api/users.
 export type UsersResponse = {
-  users: UserWithPresence[];
+  users: Contact[];
 };
 
 // Reply from GET /api/conversations/:userId/messages.

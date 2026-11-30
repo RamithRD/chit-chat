@@ -5,6 +5,7 @@ import express, {
 } from 'express';
 import type { HttpError } from '@chitchat/shared';
 import { authRouter } from './auth/routes.js';
+import { chatRouter } from './chat/routes.js';
 import { pool } from './db/pool.js';
 
 // express.json rejects malformed or oversized bodies by passing an error
@@ -65,6 +66,7 @@ export function createApp() {
     '/api',
     express.json({ limit: '10kb' }),
     authRouter,
+    chatRouter,
     apiNotFound,
     bodyErrors,
   );
