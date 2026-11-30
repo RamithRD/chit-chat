@@ -1,16 +1,33 @@
 import type { User } from '@chitchat/shared';
-import { Alert, AppShell, Center, Stack, Text } from '@mantine/core';
+import {
+  Alert,
+  AppShell,
+  Center,
+  ScrollArea,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
 import { errorMessage, logout } from '../api';
+import { chatWith } from '../chatState';
+import { useChat } from '../useChat';
 import { AppHeader } from './AppHeader';
+import { ChatPanel } from './ChatPanel';
+import { ConnectionBanner } from './ConnectionBanner';
+import { ContactList } from './ContactList';
 
 type Props = { user: User; onSignedOut: () => void };
 
 export function ChatShell({ user, onSignedOut }: Props) {
-  const [navOpen, { toggle: toggleNav }] = useDisclosure(false);
+  const [navOpen, { toggle: toggleNav, close: closeNav }] =
+    useDisclosure(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string>();
+  const chat = useChat(user, onSignedOut);
+  const { state } = chat;
+
+  const openContact = state.contacts.find((c) => c.id === state.openChatId);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -26,6 +43,12 @@ export function ChatShell({ user, onSignedOut }: Props) {
     }
   }
 
+  function handleSelect(contactId: string) {
+    chat.selectChat(contactId);
+    // On a phone the list covers the chat, so it steps aside.
+    closeNav();
+  }
+
   return (
     <AppShell
       header={{ height: 56 }}
@@ -34,7 +57,6 @@ export function ChatShell({ user, onSignedOut }: Props) {
         breakpoint: 'sm',
         collapsed: { mobile: !navOpen },
       }}
-      padding="md"
     >
       <AppShell.Header bg="dark.6">
         <AppHeader
@@ -46,22 +68,45 @@ export function ChatShell({ user, onSignedOut }: Props) {
         />
       </AppShell.Header>
 
-      <AppShell.Navbar bg="dark.6" p="md">
-        <Text c="dimmed" size="sm">
-          People will be listed here.
-        </Text>
+      <AppShell.Navbar bg="dark.6">
+        {/* The list can be longer than the screen, so it scrolls on its own. */}
+        <AppShell.Section grow component={ScrollArea}>
+          <ContactList
+            contacts={state.contacts}
+            openChatId={state.openChatId}
+            error={chat.contactsError}
+            onRetry={chat.reloadContacts}
+            onSelect={handleSelect}
+          />
+        </AppShell.Section>
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Stack>
+        {/* Exactly the height left under the header, so the message list
+            scrolls inside it and the composer stays in view. */}
+        <Stack gap={0} h="calc(100dvh - var(--app-shell-header-height))">
+          <ConnectionBanner status={state.connection} />
           {logoutError && (
-            <Alert color="red" title="Could not log out">
+            <Alert color="red" title="Could not log out" m="md">
               {logoutError}
             </Alert>
           )}
-          <Center mih="50dvh">
-            <Text c="dimmed">Your conversation will appear here.</Text>
-          </Center>
+          {openContact ? (
+            <ChatPanel
+              // A new chat starts with an empty composer and at the bottom.
+              key={openContact.id}
+              myId={user.id}
+              contact={openContact}
+              chat={chatWith(state, openContact.id)}
+              onSend={(text) => chat.sendMessage(openContact.id, text)}
+              onRetry={(id) => chat.retryMessage(openContact.id, id)}
+              onReloadHistory={() => chat.reloadHistory(openContact.id)}
+            />
+          ) : (
+            <Center flex={1}>
+              <Text c="dimmed">Choose someone to chat with.</Text>
+            </Center>
+          )}
         </Stack>
       </AppShell.Main>
     </AppShell>
