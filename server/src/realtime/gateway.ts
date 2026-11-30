@@ -9,19 +9,14 @@ import {
   HEARTBEAT_INTERVAL_MS,
   MAX_FRAME_BYTES,
   SESSION_COOKIE_NAME,
-  type ClientEvent,
-  type ServerEvent,
   type User,
 } from '@chitchat/shared';
 import { parseCookies } from '../auth/cookies.js';
 import { getSessionUser, hashToken } from '../auth/sessions.js';
+import { handleEvent } from './handlers.js';
 import { parseClientEvent } from './parseClientEvent.js';
-import {
-  addSocket,
-  onlineUserIds,
-  removeSocket,
-  socketsOf,
-} from './registry.js';
+import { addSocket, onlineUserIds, removeSocket } from './registry.js';
+import { send, sendToUser } from './send.js';
 
 // noServer: this file decides who gets a socket, so ws must not accept
 // connections on its own. maxPayload closes any frame over the limit.
@@ -85,18 +80,11 @@ async function handleUpgrade(
   }
 }
 
-function send(ws: WebSocket, event: ServerEvent): void {
-  // A socket can close between the decision to send and the send itself.
-  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
-}
-
 function announcePresence(userId: string, isOnline: boolean): void {
   for (const otherId of onlineUserIds()) {
     // The user's own tabs already know whether they are connected.
     if (otherId === userId) continue;
-    for (const ws of socketsOf(otherId)) {
-      send(ws, { type: 'presence', userId, isOnline });
-    }
+    sendToUser(otherId, { type: 'presence', userId, isOnline });
   }
 }
 
@@ -140,19 +128,6 @@ export function closeSocketsForSession(sessionHash: string): void {
   }
 }
 
-// The message, delivery, typing and sync handlers are not written yet. Valid
-// events are accepted and dropped here until they are.
-async function handleEvent(event: ClientEvent): Promise<void> {
-  switch (event.type) {
-    case 'message.send':
-    case 'message.delivered':
-    case 'message.read':
-    case 'typing':
-    case 'sync':
-      return;
-  }
-}
-
 async function onFrame(ws: WebSocket, user: User, raw: string): Promise<void> {
   const parsed = parseClientEvent(raw);
   if (!parsed.ok) {
@@ -166,7 +141,7 @@ async function onFrame(ws: WebSocket, user: User, raw: string): Promise<void> {
   }
 
   try {
-    await handleEvent(parsed.event);
+    await handleEvent(ws, user, parsed.event);
   } catch (err) {
     console.error(`${parsed.event.type} from user ${user.id} failed`, err);
     send(ws, {
