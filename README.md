@@ -85,26 +85,26 @@ docs/     PROTOCOL.md    the contract between client and server
 
 ## Decisions and trade-offs
 
-**`ws` for transport only.** `ws` implements the WebSocket handshake and framing. Everything that makes this a messaging system is
+1. **`ws` for transport only.** `ws` implements the WebSocket handshake and framing. Everything that makes this a messaging system is
 written here: who is connected, routing, acknowledgements, duplicate protection, ordering, catch-up and presence.
 
-**The protocol came first.** `docs/PROTOCOL.md` was written before the code and `shared/src/protocol.ts` mirrors it. Both sides import the same types, so adding an event starts with one type and the compiler points to every place that must handle it.
+2. **The protocol came first.** `docs/PROTOCOL.md` was written before the code and `shared/src/protocol.ts` mirrors it. Both sides import the same types, so adding an event starts with one type and the compiler points to every place that must handle it.
 
-**Save before deliver.** A message is written to the database before anyone is told. If the server stops right after, the recipient still gets it on their next sync.
+3. **Save before deliver.** A message is written to the database before anyone is told. If the server stops right after, the recipient still gets it on their next sync.
 
-**The client names each send.** A `clientMessageId` makes sending safe to repeat, which is what lets the client retry without thinking.
+4. **The client names each send.** A `clientMessageId` makes sending safe to repeat, which is what lets the client retry without thinking.
 
-**The server decides identity, ids, order and time.** A client cannot send as someone else, backdate a message, or mark another person's messages as read.
+5. **The server decides identity, ids, order and time.** A client cannot send as someone else, backdate a message, or mark another person's messages as read.
 
-**Frames from one socket are handled one at a time.** Handlers wait on the database, so two quick sends could otherwise be saved in the wrong order.
+6. **Frames from one socket are handled one at a time.** Handlers wait on the database, so two quick sends could otherwise be saved in the wrong order.
 
-**Sessions in PostgreSQL with an httpOnly cookie, not JWTs.** A session can be revoked, it survives a server restart and the same cookie authenticates the WebSocket upgrade. Only a hash of the token is stored. `SameSite=Lax` and an`Origin` check on the upgrade stop other sites from using the cookie.
+7. **Sessions in PostgreSQL with an httpOnly cookie, not JWTs.** A session can be revoked, it survives a server restart and the same cookie authenticates the WebSocket upgrade. Only a hash of the token is stored. `SameSite=Lax` and an`Origin` check on the upgrade stop other sites from using the cookie.
 
-**Plain SQL, no ORM.** The schema is just three tables and the important rules live in the database as constraints.
+8. **Plain SQL, no ORM.** The schema is just three tables and the important rules live in the database as constraints.
 
-**Validation by hand, no schema library used.** There are only five client events and I wanted exact error codes. With many more events I would move to a schema library (like ZOD) so the types and the checks share one source.
+9. **Validation by hand, no schema library used.** There are only five client events and I wanted exact error codes. With many more events I would move to a schema library (like ZOD) so the types and the checks share one source.
 
-**Mantine for the UI.** A component library gave a consistent dark theme with little custom CSS.
+10. **Mantine for the UI.** A component library gave a consistent dark theme with little custom CSS.
 
 ## Known limitations
 
