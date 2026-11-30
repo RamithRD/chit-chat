@@ -1,9 +1,12 @@
 import type {
+  Contact,
   Credentials,
+  HistoryResponse,
   HttpError,
   HttpErrorCode,
   User,
   UserResponse,
+  UsersResponse,
 } from '@chitchat/shared';
 
 export class ApiError extends Error {
@@ -72,6 +75,23 @@ export async function me(): Promise<User | null> {
     if (err instanceof ApiError && err.code === 'unauthenticated') return null;
     throw err;
   }
+}
+
+export async function listContacts(): Promise<Contact[]> {
+  const { users } = await request<UsersResponse>('GET', '/api/users');
+  return users;
+}
+
+// The most recent page of the chat with one user.
+export function fetchHistory(userId: string): Promise<HistoryResponse> {
+  return request<HistoryResponse>(
+    'GET',
+    `/api/conversations/${userId}/messages`,
+  );
+}
+
+export function isSignedOut(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'unauthenticated';
 }
 
 export function errorMessage(err: unknown): string {
