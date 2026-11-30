@@ -5,8 +5,9 @@ import { pool } from '../db/pool.js';
 
 // Only the hash is stored, so a leaked sessions table cannot be replayed as
 // cookies. Plain SHA-256 is enough because the token is 256 random bits, not
-// a guessable password.
-function hashToken(token: string): string {
+// a guessable password. Exported so other modules can refer to a session by
+// this hash instead of holding on to the raw token.
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
