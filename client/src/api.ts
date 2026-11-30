@@ -82,12 +82,34 @@ export async function listContacts(): Promise<Contact[]> {
   return users;
 }
 
-// The most recent page of the chat with one user.
-export function fetchHistory(userId: string): Promise<HistoryResponse> {
+// One page of the chat with one user: the most recent, or with
+// `beforeMessageId` the page of older messages before that one.
+export function fetchHistory(
+  userId: string,
+  beforeMessageId?: string,
+): Promise<HistoryResponse> {
+  const query =
+    beforeMessageId === undefined ? '' : `?beforeMessageId=${beforeMessageId}`;
   return request<HistoryResponse>(
     'GET',
-    `/api/conversations/${userId}/messages`,
+    `/api/conversations/${userId}/messages${query}`,
   );
+}
+
+// The accounts a local demo server creates on start, for the hint on the
+// login screen. Not part of the protocol: it rides on /health.
+export type DemoLogin = { usernames: string[]; password: string };
+
+// Resolves to null when the server has no demo accounts, and also when the
+// request fails: a missing hint is never worth an error on the login page.
+export async function fetchDemoLogin(): Promise<DemoLogin | null> {
+  try {
+    const res = await fetch('/health');
+    const body = (await res.json()) as { demoLogin?: DemoLogin };
+    return body.demoLogin ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function isSignedOut(err: unknown): boolean {

@@ -1,21 +1,17 @@
 import type { User } from '@chitchat/shared';
-import {
-  Alert,
-  AppShell,
-  Center,
-  ScrollArea,
-  Stack,
-  Text,
-} from '@mantine/core';
+import { Alert, AppShell, ScrollArea, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { errorMessage, logout } from '../api';
-import { chatWith } from '../chatState';
+import { chatWith, totalUnread } from '../chatState';
 import { useChat } from '../useChat';
 import { AppHeader } from './AppHeader';
 import { ChatPanel } from './ChatPanel';
 import { ConnectionBanner } from './ConnectionBanner';
 import { ContactList } from './ContactList';
+import { EmptyState } from './EmptyState';
+
+const APP_TITLE = 'ChitChat';
 
 type Props = { user: User; onSignedOut: () => void };
 
@@ -28,6 +24,19 @@ export function ChatShell({ user, onSignedOut }: Props) {
   const { state } = chat;
 
   const openContact = state.contacts.find((c) => c.id === state.openChatId);
+
+  // The count shows on the browser tab, where it can be seen while the user
+  // is looking at another tab.
+  const unread = totalUnread(state);
+  useEffect(() => {
+    document.title = unread > 0 ? `(${unread}) ${APP_TITLE}` : APP_TITLE;
+  }, [unread]);
+  // Signing out must not leave the last user's count on the login page.
+  useEffect(() => {
+    return () => {
+      document.title = APP_TITLE;
+    };
+  }, []);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -99,13 +108,16 @@ export function ChatShell({ user, onSignedOut }: Props) {
               contact={openContact}
               chat={chatWith(state, openContact.id)}
               onSend={(text) => chat.sendMessage(openContact.id, text)}
+              onTyping={(isTyping) => chat.sendTyping(openContact.id, isTyping)}
               onRetry={(id) => chat.retryMessage(openContact.id, id)}
+              onLoadEarlier={() => chat.loadEarlier(openContact.id)}
               onReloadHistory={() => chat.reloadHistory(openContact.id)}
             />
           ) : (
-            <Center flex={1}>
-              <Text c="dimmed">Choose someone to chat with.</Text>
-            </Center>
+            <EmptyState
+              title="No chat selected"
+              hint="Pick someone from the list to start chatting."
+            />
           )}
         </Stack>
       </AppShell.Main>

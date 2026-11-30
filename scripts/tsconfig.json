@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // No DOM: these run in Node, whose WebSocket takes request headers.
+    "lib": ["ES2023"],
+    "types": ["node"],
+    // Node runs these files directly by stripping the types, which only
+    // works for syntax that can be removed without changing the code.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["."]
+}

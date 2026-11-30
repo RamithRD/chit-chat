@@ -25,6 +25,13 @@ export type SocketLike = {
 };
 export type SocketConstructor = new (url: string) => SocketLike;
 
+// Where the browser's 'offline' and 'online' events come from: the window.
+// Tests pass a plain EventTarget.
+export type NetworkEvents = Pick<
+  EventTarget,
+  'addEventListener' | 'removeEventListener'
+>;
+
 export type ChatSocketOptions = {
   onEvent: (event: ServerEvent) => void;
   onStatus: (status: ConnectionStatus) => void;
@@ -36,6 +43,7 @@ export type ChatSocketOptions = {
   onSignedOut: () => void;
   WebSocketImpl?: SocketConstructor;
   url?: string;
+  network?: NetworkEvents;
 };
 
 export type ChatSocket = {
@@ -83,6 +91,7 @@ function backoffDelay(failedAttempts: number): number {
 export function createChatSocket(options: ChatSocketOptions): ChatSocket {
   const Impl: SocketConstructor = options.WebSocketImpl ?? WebSocket;
   const url = options.url ?? pageUrl();
+  const network: NetworkEvents = options.network ?? window;
 
   let ws: SocketLike | null = null;
   let closedByApp = false;
@@ -168,6 +177,7 @@ export function createChatSocket(options: ChatSocketOptions): ChatSocket {
       // Reconnecting would be refused every time, so the app is sent back
       // to the login screen instead.
       if (close.code === SIGNED_OUT_CLOSE) {
+        stopWatchingNetwork();
         outbox.clear();
         options.onStatus('offline');
         options.onSignedOut();
@@ -253,14 +263,48 @@ export function createChatSocket(options: ChatSocketOptions): ChatSocket {
     return true;
   }
 
+  // When the network goes away (wifi off, cable out) nothing tells the
+  // socket: the browser can take minutes to report it as closed, and until
+  // then the app would look online while nothing gets through. The browser
+  // does notice the network itself straight away, so that is used instead.
+  function onNetworkLost(): void {
+    clearTimeout(reconnectTimer);
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    syncing = false;
+    const socket = ws;
+    // Cleared first, so the old socket's own close event is ignored when it
+    // finally arrives and cannot start a second reconnect.
+    ws = null;
+    socket?.close();
+    options.onStatus('offline');
+  }
+
+  // No backoff here: the wait was for the network, and it is back.
+  function onNetworkBack(): void {
+    if (ws !== null) return;
+    clearTimeout(reconnectTimer);
+    failedAttempts = 0;
+    connect();
+  }
+
+  function stopWatchingNetwork(): void {
+    network.removeEventListener('offline', onNetworkLost);
+    network.removeEventListener('online', onNetworkBack);
+  }
+
   function close(): void {
     closedByApp = true;
+    stopWatchingNetwork();
     clearTimeout(reconnectTimer);
     clearTimeout(retryTimer);
     const socket = ws;
     ws = null;
     socket?.close(NORMAL_CLOSE);
   }
+
+  network.addEventListener('offline', onNetworkLost);
+  network.addEventListener('online', onNetworkBack);
 
   options.onStatus('connecting');
   connect();

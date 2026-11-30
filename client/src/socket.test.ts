@@ -63,11 +63,14 @@ type Calls = {
 
 let calls: Calls;
 let socket: ChatSocket;
+// Stands in for the window, which is where 'offline' and 'online' fire.
+let network: EventTarget;
 
 function start(): void {
   socket = createChatSocket({
     url: 'ws://test/ws',
     WebSocketImpl: FakeWebSocket,
+    network,
     onEvent: (event) => calls.events.push(event),
     onStatus: (status) => calls.statuses.push(status),
     onOpen: (info) => calls.opens.push(info),
@@ -122,6 +125,7 @@ function reconnect(): FakeWebSocket {
 beforeEach(() => {
   vi.useFakeTimers();
   FakeWebSocket.instances = [];
+  network = new EventTarget();
   calls = { events: [], statuses: [], opens: [], failed: [], signedOut: 0 };
 });
 
@@ -427,5 +431,105 @@ describe('sync', () => {
 
     // Resuming from 500 would lose everything between 10 and 500.
     expect(reconnect().sent[0]).toEqual({ type: 'sync', afterMessageId: '10' });
+  });
+});
+
+describe('the network going away', () => {
+  const goOffline = () => network.dispatchEvent(new Event('offline'));
+  const goOnline = () => network.dispatchEvent(new Event('online'));
+
+  test("'offline' drops the socket, reports offline and does not retry", () => {
+    start();
+    latest().open();
+    const first = latest();
+
+    goOffline();
+    expect(first.readyState).toBe(3);
+    expect(calls.statuses).toEqual(['connecting', 'online', 'offline']);
+
+    vi.advanceTimersByTime(120_000);
+    expect(sockets().length).toBe(1);
+  });
+
+  test("'offline' cancels a reconnect that was already waiting", () => {
+    start();
+    latest().open();
+    latest().drop();
+    goOffline();
+    vi.advanceTimersByTime(120_000);
+    expect(sockets().length).toBe(1);
+  });
+
+  test("'online' reconnects at once, without the backoff delay", () => {
+    start();
+    // Several failures in a row, so the next delay would be a long one.
+    for (let i = 0; i < 5; i++) {
+      latest().drop();
+      vi.advanceTimersByTime(30_000);
+    }
+    goOffline();
+    const before = sockets().length;
+
+    goOnline();
+    expect(sockets().length).toBe(before + 1);
+    latest().open();
+    expect(calls.statuses.at(-1)).toBe('online');
+  });
+
+  test('the late close of the dropped socket does not start a second reconnect', () => {
+    start();
+    latest().open();
+    const first = latest();
+    goOffline();
+    goOnline();
+    expect(sockets().length).toBe(2);
+
+    first.drop();
+    vi.advanceTimersByTime(120_000);
+    expect(sockets().length).toBe(2);
+  });
+
+  test('unacked sends survive and are resent after the sync', () => {
+    start();
+    latest().open();
+    latest().receive(incoming('7'));
+    socket.sendMessage(message(1));
+
+    goOffline();
+    socket.sendMessage(message(2));
+    goOnline();
+    latest().open();
+
+    expect(latest().sent).toEqual([
+      { type: 'sync', afterMessageId: '7' },
+      message(1),
+      message(2),
+    ]);
+  });
+
+  test("'online' while a socket is already open changes nothing", () => {
+    start();
+    latest().open();
+    goOnline();
+    expect(sockets().length).toBe(1);
+  });
+
+  test('both listeners are removed on close', () => {
+    start();
+    latest().open();
+    socket.close();
+
+    goOffline();
+    goOnline();
+    expect(sockets().length).toBe(1);
+    expect(calls.statuses).toEqual(['connecting', 'online']);
+  });
+
+  test('after a sign-out close, coming back online does not reconnect', () => {
+    start();
+    latest().open();
+    latest().drop(4001);
+    goOnline();
+    expect(sockets().length).toBe(1);
   });
 });

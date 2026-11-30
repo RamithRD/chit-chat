@@ -52,6 +52,7 @@ export type ChatAction =
     }
   | { type: 'historyFailed'; contactId: string; detail: string }
   | { type: 'historyInvalidated' }
+  | { type: 'typingExpired'; contactId: string }
   | {
       type: 'sendStarted';
       clientMessageId: string;
@@ -82,6 +83,22 @@ export function initialChatState(myId: string): ChatState {
 
 export function chatWith(state: ChatState, contactId: string): Chat {
   return state.chats[contactId] ?? EMPTY_CHAT;
+}
+
+export type DeliveryStatus = 'sent' | 'delivered' | 'read';
+
+// How far one of the user's own messages has got. Anything in `messages`
+// has been acked, so "sent" is the least it can be.
+export function deliveryStatus(message: Message): DeliveryStatus {
+  if (message.readAt !== null) return 'read';
+  if (message.deliveredAt !== null) return 'delivered';
+  return 'sent';
+}
+
+export function totalUnread(state: ChatState): number {
+  let total = 0;
+  for (const contact of state.contacts) total += contact.unreadCount;
+  return total;
 }
 
 function updateChat(
@@ -203,9 +220,17 @@ function applyServerEvent(state: ChatState, event: ServerEvent): ChatState {
       const isKnown = chatWith(state, contactId).messages.some(
         (m) => m.id === message.id,
       );
-      const next = addMessages(state, [message]);
-      // Counted once, and only when the user is not looking at that chat.
       const isIncoming = message.senderId !== state.myId;
+      let next = addMessages(state, [message]);
+      if (isIncoming) {
+        // They have finished typing this one. The "stopped" event may come
+        // a moment later, or be lost.
+        next = updateChat(next, contactId, (chat) => ({
+          ...chat,
+          isTyping: false,
+        }));
+      }
+      // Counted once, and only when the user is not looking at that chat.
       if (isKnown || !isIncoming || contactId === state.openChatId) {
         return next;
       }
@@ -262,10 +287,18 @@ function applyServerEvent(state: ChatState, event: ServerEvent): ChatState {
 
     case 'presence': {
       const presence = { ...state.presence, [event.userId]: event.isOnline };
-      return updateContact({ ...state, presence }, event.userId, (contact) => ({
-        ...contact,
+      let next = updateContact({ ...state, presence }, event.userId, (c) => ({
+        ...c,
         isOnline: event.isOnline,
       }));
+      // Someone who left cannot send the "stopped typing" event any more.
+      if (!event.isOnline && chatWith(next, event.userId).isTyping) {
+        next = updateChat(next, event.userId, (chat) => ({
+          ...chat,
+          isTyping: false,
+        }));
+      }
+      return next;
     }
 
     case 'error':
@@ -336,6 +369,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       }
       return { ...state, chats };
     }
+
+    case 'typingExpired':
+      return updateChat(state, action.contactId, (chat) => ({
+        ...chat,
+        isTyping: false,
+      }));
 
     case 'sendStarted':
       return updateChat(state, action.recipientId, (chat) => ({
