@@ -47,6 +47,7 @@ All ids are strings in JSON. Message ids come from a 64-bit database sequence, w
 - Heartbeat: the server sends a WebSocket ping every 30 seconds and closes any connection that did not answer the previous one.
 - Frames larger than 16 KB close the connection.
 - Invalid JSON or an unknown `type` gets an `error` event and the connection stays open.
+- Close codes: `1001` means the server is restarting and the client should reconnect. `4001` means the session was signed out and the client must not reconnect.
 
 ### Client to server
 
@@ -167,6 +168,8 @@ The client clears the indicator after 5 seconds without an update, in case the "
 
 Sent to all connected users when someone's first socket opens or their last socket closes.
 
+When a socket connects, the server sends it one `presence` event for each other user who is already online.
+
 #### `error`
 
 ```json
@@ -250,7 +253,7 @@ History returns the most recent `limit` messages of the chat, oldest first withi
 - `username` is 3 to 20 characters: lowercase letters, digits and underscores. The server lowercases it before saving, so `Ramith` and `ramith` are the same account.
 - `password` is 8 to 200 characters. Only a scrypt hash is stored.
 - The session cookie is named `sid`. It is httpOnly with `SameSite=Lax` and lasts 7 days. The database stores a SHA-256 hash of its value.
-- Logout always succeeds with `204`, with or without a valid session.
+- Logout always succeeds with `204`, with or without a valid session, and closes any WebSocket opened with that session.
 - Logging in does not end other sessions, so one account can be signed in on several devices.
 
 ### HTTP errors
