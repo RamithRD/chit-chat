@@ -67,6 +67,12 @@ export function postJson(path: string, body?: unknown, cookie?: string) {
   });
 }
 
+export function getJson(path: string, cookie?: string) {
+  return fetch(`http://${host}${path}`, {
+    headers: cookie ? { Cookie: cookie } : {},
+  });
+}
+
 // A fresh username per call, so tests do not depend on each other.
 export async function registerUser() {
   const username = `u_${randomBytes(6).toString('hex')}`;
