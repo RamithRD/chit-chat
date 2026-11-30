@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { config } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
+import { attachGateway, closeGateway } from './realtime/gateway.js';
 
 const app = createApp();
 
@@ -15,6 +16,7 @@ try {
 const server = app.listen(config.port, () => {
   console.log(`listening on :${config.port}`);
 });
+attachGateway(server);
 
 let shuttingDown = false;
 
@@ -30,6 +32,7 @@ function shutdown(signal: string) {
 
   // Let in-flight requests finish and close the pool cleanly, so a deploy or
   // `docker compose down` does not drop responses or abort Postgres connections.
+  closeGateway();
   server.close(() => {
     void pool.end().finally(() => process.exit(0));
   });
