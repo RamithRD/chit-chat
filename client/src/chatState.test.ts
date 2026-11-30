@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vitest';
 import {
   chatReducer,
   chatWith,
+  deliveryStatus,
   initialChatState,
+  totalUnread,
   type ChatAction,
   type ChatState,
 } from './chatState';
@@ -398,8 +400,166 @@ describe('presence, typing and connection', () => {
     expect(chatWith(stopped, BOB).isTyping).toBe(false);
   });
 
+  test('typing clears when it expires without an update', () => {
+    const state = run(
+      start(),
+      server({ type: 'typing', senderId: BOB, isTyping: true }),
+      server({ type: 'typing', senderId: CAROL, isTyping: true }),
+      { type: 'typingExpired', contactId: BOB },
+    );
+    expect(chatWith(state, BOB).isTyping).toBe(false);
+    expect(chatWith(state, CAROL).isTyping).toBe(true);
+  });
+
+  test('typing clears when a message from that person arrives', () => {
+    const state = run(
+      start(),
+      server({ type: 'typing', senderId: BOB, isTyping: true }),
+      server({ type: 'typing', senderId: CAROL, isTyping: true }),
+      incoming('5', BOB),
+    );
+    expect(chatWith(state, BOB).isTyping).toBe(false);
+    expect(chatWith(state, CAROL).isTyping).toBe(true);
+  });
+
+  test('my own message from another tab does not clear their typing', () => {
+    const state = run(
+      start(),
+      server({ type: 'typing', senderId: BOB, isTyping: true }),
+      server({ type: 'message.new', message: message('5', ME, BOB) }),
+    );
+    expect(chatWith(state, BOB).isTyping).toBe(true);
+  });
+
+  test('typing clears when that person goes offline', () => {
+    const state = run(
+      start(),
+      server({ type: 'presence', userId: BOB, isOnline: true }),
+      server({ type: 'typing', senderId: BOB, isTyping: true }),
+      server({ type: 'presence', userId: BOB, isOnline: false }),
+    );
+    expect(chatWith(state, BOB).isTyping).toBe(false);
+  });
+
+  test('presence follows someone signing in and out again', () => {
+    const online = run(
+      start(),
+      server({ type: 'presence', userId: BOB, isOnline: true }),
+    );
+    expect(online.contacts[0]!.isOnline).toBe(true);
+    const offline = run(
+      online,
+      server({ type: 'presence', userId: BOB, isOnline: false }),
+    );
+    expect(offline.contacts[0]!.isOnline).toBe(false);
+  });
+
   test('the connection status is stored', () => {
     const state = run(start(), { type: 'connection', status: 'offline' });
     expect(state.connection).toBe('offline');
+  });
+});
+
+describe('delivery ticks', () => {
+  const at = '2026-11-30T10:05:00.000Z';
+
+  test('an acked message with no receipts is sent', () => {
+    expect(deliveryStatus(message('1', ME, BOB))).toBe('sent');
+  });
+
+  test('deliveredAt makes it delivered', () => {
+    const delivered = { ...message('1', ME, BOB), deliveredAt: at };
+    expect(deliveryStatus(delivered)).toBe('delivered');
+  });
+
+  test('readAt makes it read', () => {
+    const read = { ...message('1', ME, BOB), deliveredAt: at, readAt: at };
+    expect(deliveryStatus(read)).toBe('read');
+  });
+
+  test('status events move each of my messages along', () => {
+    const status = (upToMessageId: string, value: 'delivered' | 'read') =>
+      server({
+        type: 'message.status',
+        senderId: ME,
+        recipientId: BOB,
+        upToMessageId,
+        status: value,
+        timestamp: at,
+      });
+    const state = run(
+      start(),
+      {
+        type: 'historyLoaded',
+        contactId: BOB,
+        hasMore: false,
+        messages: [
+          message('1', ME, BOB),
+          message('2', ME, BOB),
+          message('3', ME, BOB),
+        ],
+      },
+      status('2', 'delivered'),
+      status('1', 'read'),
+    );
+    expect(chatWith(state, BOB).messages.map(deliveryStatus)).toEqual([
+      'read',
+      'delivered',
+      'sent',
+    ]);
+  });
+});
+
+describe('older pages', () => {
+  const page = (messages: Message[], hasMore: boolean): ChatAction => ({
+    type: 'historyLoaded',
+    contactId: BOB,
+    messages,
+    hasMore,
+  });
+
+  test('an older page goes in above, in order and without duplicates', () => {
+    const state = run(
+      start(),
+      page([message('99', BOB, ME), message('100', ME, BOB)], true),
+      incoming('101'),
+      // Overlaps the first page by one message.
+      page(
+        [message('8', BOB, ME), message('9', ME, BOB), message('99', BOB, ME)],
+        true,
+      ),
+    );
+    expect(ids(state, BOB)).toEqual(['8', '9', '99', '100', '101']);
+  });
+
+  test('hasMore follows the oldest page loaded', () => {
+    const first = run(start(), page([message('50', BOB, ME)], true));
+    expect(chatWith(first, BOB).hasMoreHistory).toBe(true);
+    const second = run(first, page([message('49', BOB, ME)], false));
+    expect(chatWith(second, BOB).hasMoreHistory).toBe(false);
+  });
+
+  test('an older page does not change the unread count', () => {
+    const state = run(
+      initialChatState(ME),
+      { type: 'contactsLoaded', contacts: [contact(BOB, 'bob', 3)] },
+      page([message('50', BOB, ME)], true),
+      page([message('49', BOB, ME)], false),
+    );
+    expect(unread(state, BOB)).toBe(3);
+  });
+});
+
+describe('total unread', () => {
+  test('adds up every contact', () => {
+    const state = run(initialChatState(ME), {
+      type: 'contactsLoaded',
+      contacts: [contact(BOB, 'bob', 2), contact(CAROL, 'carol', 3)],
+    });
+    expect(totalUnread(state)).toBe(5);
+  });
+
+  test('is zero with no contacts', () => {
+    expect(totalUnread(initialChatState(ME))).toBe(0);
   });
 });
