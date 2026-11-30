@@ -4,8 +4,10 @@ import express, {
   type RequestHandler,
 } from 'express';
 import type { HttpError } from '@chitchat/shared';
+import { DEMO_PASSWORD, DEMO_USERNAMES } from './auth/demoUsers.js';
 import { authRouter } from './auth/routes.js';
 import { chatRouter } from './chat/routes.js';
+import { config } from './config.js';
 import { pool } from './db/pool.js';
 
 // express.json rejects malformed or oversized bodies by passing an error
@@ -56,7 +58,13 @@ export function createApp() {
   app.get('/health', async (_req, res) => {
     try {
       await pool.query('SELECT 1');
-      res.json({ status: 'ok', db: 'up' });
+      // The login screen needs to know about the demo accounts before
+      // anyone is signed in, and this is the one reply that is public. The
+      // field is left out entirely when seeding is off.
+      const demoLogin = config.seedDemoUsers
+        ? { usernames: DEMO_USERNAMES, password: DEMO_PASSWORD }
+        : undefined;
+      res.json({ status: 'ok', db: 'up', demoLogin });
     } catch {
       res.status(503).json({ status: 'error', db: 'down' });
     }

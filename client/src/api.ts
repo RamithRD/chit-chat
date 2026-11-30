@@ -96,6 +96,22 @@ export function fetchHistory(
   );
 }
 
+// The accounts a local demo server creates on start, for the hint on the
+// login screen. Not part of the protocol: it rides on /health.
+export type DemoLogin = { usernames: string[]; password: string };
+
+// Resolves to null when the server has no demo accounts, and also when the
+// request fails: a missing hint is never worth an error on the login page.
+export async function fetchDemoLogin(): Promise<DemoLogin | null> {
+  try {
+    const res = await fetch('/health');
+    const body = (await res.json()) as { demoLogin?: DemoLogin };
+    return body.demoLogin ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function isSignedOut(err: unknown): boolean {
   return err instanceof ApiError && err.code === 'unauthenticated';
 }

@@ -10,6 +10,8 @@ export default defineConfig({
     // SameSite session cookie is sent exactly as it is in production.
     proxy: {
       '/api': server,
+      // The login screen reads the demo-account hint from here.
+      '/health': server,
       '/ws': { target: server, ws: true },
     },
   },

@@ -11,7 +11,8 @@ jobs:
     env:
       DATABASE_URL: postgres://chitchat:chitchat@localhost:5432/chitchat
     services:
-      # The auth tests run against a real Postgres rather than mocks. The
+      # The tests run against a real Postgres rather than mocks, in a database
+      # named chitchat_test that the test setup creates on this server. The
       # healthcheck makes the job wait until it accepts connections.
       postgres:
         image: postgres:17
@@ -37,5 +38,6 @@ jobs:
       - run: npm run lint
       - run: npm test
       # The brief's hard requirement is that the app runs in Docker, so CI
-      # must prove the image builds, not just that the code passes on the host.
-      - run: docker compose build
+      # builds the real containers and sends a message through them. It uses
+      # its own Compose project and port, apart from the service above.
+      - run: npm run smoke

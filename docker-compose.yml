@@ -3,10 +3,27 @@ services:
   app:
     build: .
     ports:
-      - '3000:3000'
+      # The host port can be moved, so a second copy of the stack (the smoke
+      # test) can run beside the one being developed on.
+      - '${APP_PORT:-3000}:3000'
     environment:
       DATABASE_URL: postgres://chitchat:${POSTGRES_PASSWORD:-chitchat}@db:5432/chitchat
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Creates the accounts alice and bob (password: chitchat-demo) so the
+      # app can be tried straight after `docker compose up`. Local demos only.
+      SEED_DEMO_USERS: 'true'
+    healthcheck:
+      # The image has no curl, but it does have Node, and Node has fetch.
+      # With this, `docker compose up --wait` returns once the app answers,
+      # which is after it has migrated the database.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 15
     depends_on:
       db:
         # A started Postgres container refuses connections for its first few

@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { seedDemoUsers } from './auth/demoUsers.js';
 import { config } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
@@ -8,8 +9,9 @@ const app = createApp();
 
 try {
   await migrate();
+  if (config.seedDemoUsers) await seedDemoUsers();
 } catch (err) {
-  console.error('migration failed, exiting', err);
+  console.error('database setup failed, exiting', err);
   process.exit(1);
 }
 

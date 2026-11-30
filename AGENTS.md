@@ -10,7 +10,8 @@ with PostgreSQL and a React client. It is an npm-workspaces monorepo (`shared`,
 - Dev: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db`, then `npm run dev`
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
-- Test: `npm test`
+- Test: `npm test` (needs the dev database container running; uses its own database, `chitchat_test`, created on first run)
+- Smoke: `npm run smoke` (builds the containers under a separate Compose project on port 3100 and sends a message through them)
 - Full stack: `docker compose up --build` (app on http://localhost:3000)
 
 ## Conventions
