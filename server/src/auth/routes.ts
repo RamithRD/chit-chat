@@ -5,12 +5,11 @@ import {
   SESSION_COOKIE_NAME,
   USERNAME_PATTERN,
   type Credentials,
-  type HttpError,
-  type HttpErrorCode,
   type User,
   type UserResponse,
 } from '@chitchat/shared';
 import { pool } from '../db/pool.js';
+import { fail } from '../httpErrors.js';
 import {
   clearSessionCookie,
   parseCookies,
@@ -26,16 +25,6 @@ const UNIQUE_VIOLATION = '23505';
 // Login for an unknown username verifies against this instead of returning
 // early, so the response takes as long as it does for a real account.
 const dummyHash = hashPassword('not a real password');
-
-function fail(
-  res: Response,
-  status: number,
-  code: HttpErrorCode,
-  detail: string,
-) {
-  const body: HttpError = { code, detail };
-  res.status(status).json(body);
-}
 
 function readCredentials(body: unknown): Credentials | null {
   if (typeof body !== 'object' || body === null) return null;

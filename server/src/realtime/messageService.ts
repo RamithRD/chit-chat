@@ -220,3 +220,35 @@ export async function messagesAfter(
   const messages = rows.slice(0, SYNC_BATCH_SIZE).map(toMessage);
   return { messages, hasMore };
 }
+
+// One page of the chat between two users, for the history endpoint: the
+// most recent `limit` messages, or the ones just before beforeMessageId
+// when the client is scrolling back.
+export async function conversationHistory(
+  userId: string,
+  otherUserId: string,
+  limit: number,
+  beforeMessageId?: string,
+): Promise<{ messages: Message[]; hasMore: boolean }> {
+  // lower_user_id and higher_user_id hold the pair smaller-first, whoever
+  // sent the message, so both directions of the chat are one range of
+  // messages_chat_idx. Filtering on sender and recipient would need an OR
+  // that the index cannot serve.
+  // Newest first so the limit keeps the most recent rows. One more than the
+  // limit is requested; if it comes back there is an older page.
+  const { rows } = await pool.query<MessageRow>(
+    `select id, sender_id, recipient_id, content,
+            created_at, delivered_at, read_at
+       from messages
+      where lower_user_id = least($1::bigint, $2::bigint)
+        and higher_user_id = greatest($1::bigint, $2::bigint)
+        and ($3::bigint is null or id < $3)
+      order by id desc
+      limit $4`,
+    [userId, otherUserId, beforeMessageId ?? null, limit + 1],
+  );
+  const hasMore = rows.length > limit;
+  // Reversed because the client shows a chat oldest first.
+  const messages = rows.slice(0, limit).reverse().map(toMessage);
+  return { messages, hasMore };
+}
