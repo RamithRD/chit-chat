@@ -1,14 +1,42 @@
 import { MAX_CONTENT_LENGTH } from '@chitchat/shared';
 import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createTypingNotifier, type TypingNotifier } from '../typingNotifier';
 
 // The counter only appears when it becomes useful.
 const SHOW_COUNTER_FROM = MAX_CONTENT_LENGTH - 200;
 
-type Props = { contactName: string; onSend: (text: string) => void };
+type Props = {
+  contactName: string;
+  onSend: (text: string) => void;
+  onTyping: (isTyping: boolean) => void;
+};
 
-export function Composer({ contactName, onSend }: Props) {
+export function Composer({ contactName, onSend, onTyping }: Props) {
   const [text, setText] = useState('');
+
+  // The notifier lives as long as this composer, which is as long as the
+  // chat is open. It reads onTyping through a ref because the parent passes
+  // a new function on every render.
+  const onTypingRef = useRef(onTyping);
+  useEffect(() => {
+    onTypingRef.current = onTyping;
+  });
+  const typing = useRef<TypingNotifier | null>(null);
+  useEffect(() => {
+    const notifier = createTypingNotifier((isTyping) =>
+      onTypingRef.current(isTyping),
+    );
+    typing.current = notifier;
+    // Leaving the chat ends "typing…" on the other side straight away.
+    return () => notifier.stop();
+  }, []);
+
+  function handleChange(value: string) {
+    setText(value);
+    if (value.trim() === '') typing.current?.stop();
+    else typing.current?.keystroke();
+  }
 
   // Measured the way the server measures it: after trimming.
   const length = text.trim().length;
@@ -19,6 +47,7 @@ export function Composer({ contactName, onSend }: Props) {
     if (!canSend) return;
     onSend(text);
     setText('');
+    typing.current?.stop();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -41,7 +70,7 @@ export function Composer({ contactName, onSend }: Props) {
           minRows={1}
           maxRows={6}
           value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
+          onChange={(event) => handleChange(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
           error={tooLong}
         />

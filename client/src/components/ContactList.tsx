@@ -1,5 +1,7 @@
 import type { Contact } from '@chitchat/shared';
-import { Alert, Badge, Button, NavLink, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, NavLink, Stack } from '@mantine/core';
+import { EmptyState } from './EmptyState';
+import { PresenceDot } from './PresenceDot';
 
 type Props = {
   contacts: Contact[];
@@ -31,9 +33,10 @@ export function ContactList({
 
   if (contacts.length === 0) {
     return (
-      <Text c="dimmed" size="sm" p="md">
-        Nobody else has signed up yet.
-      </Text>
+      <EmptyState
+        title="No one else is here yet"
+        hint="People appear in this list as soon as they sign up."
+      />
     );
   }
 
@@ -44,6 +47,7 @@ export function ContactList({
           key={contact.id}
           label={contact.username}
           active={contact.id === openChatId}
+          leftSection={<PresenceDot isOnline={contact.isOnline} />}
           onClick={() => onSelect(contact.id)}
           rightSection={
             contact.unreadCount > 0 && (
