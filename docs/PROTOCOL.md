@@ -241,14 +241,16 @@ message id it already has.
 All routes are under `/api` and use JSON. The session is an httpOnly cookie.
 Errors are `{ "code": "...", "detail": "..." }` with a matching status code.
 
-| Method | Path                                  | Request                    | Response                              |
-| ------ | ------------------------------------- | -------------------------- | ------------------------------------- |
-| POST   | `/api/register`                       | `{ username, password }`   | `201 { user }` and sets the cookie    |
-| POST   | `/api/login`                          | `{ username, password }`   | `200 { user }` and sets the cookie    |
-| POST   | `/api/logout`                         | none                       | `204` and clears the cookie           |
-| GET    | `/api/me`                             | none                       | `200 { user }`, or `401`              |
-| GET    | `/api/users`                          | none                       | `200 { users }`, each with `isOnline` |
-| GET    | `/api/conversations/:userId/messages` | `?beforeMessageId=&limit=` | `200 { messages, hasMore }`           |
+| Method | Path                                  | Request                    | Response                                                |
+| ------ | ------------------------------------- | -------------------------- | ------------------------------------------------------- |
+| POST   | `/api/register`                       | `{ username, password }`   | `201 { user }` and sets the cookie                      |
+| POST   | `/api/login`                          | `{ username, password }`   | `200 { user }` and sets the cookie                      |
+| POST   | `/api/logout`                         | none                       | `204` and clears the cookie                             |
+| GET    | `/api/me`                             | none                       | `200 { user }`, or `401`                                |
+| GET    | `/api/users`                          | none                       | `200 { users }`, each with `isOnline` and `unreadCount` |
+| GET    | `/api/conversations/:userId/messages` | `?beforeMessageId=&limit=` | `200 { messages, hasMore }`                             |
+
+`/api/users` lists everyone except the caller. `unreadCount` is the number of messages from that user that the caller has not read.
 
 History returns the most recent `limit` messages of the chat, oldest first within the reply. `limit` defaults to 50 and is capped at 100. Passing `beforeMessageId` returns the page of older messages before that one.
 
