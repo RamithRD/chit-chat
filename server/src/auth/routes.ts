@@ -18,7 +18,8 @@ import {
 } from './cookies.js';
 import { requireAuth, type AuthLocals } from './middleware.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import { createSession, deleteSession } from './sessions.js';
+import { closeSocketsForSession } from '../realtime/gateway.js';
+import { createSession, deleteSession, hashToken } from './sessions.js';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -127,7 +128,12 @@ authRouter.post('/login', async (req, res) => {
 // No requireAuth: logging out with a missing or expired session should still clear the cookie and succeed
 authRouter.post('/logout', async (req, res) => {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE_NAME];
-  if (token) await deleteSession(token);
+  if (token) {
+    await deleteSession(token);
+    // A socket is only checked when it opens, so without this a signed-out
+    // tab would keep receiving messages until it was closed.
+    closeSocketsForSession(hashToken(token));
+  }
   clearSessionCookie(res);
   res.status(204).end();
 });
