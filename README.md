@@ -6,7 +6,7 @@ Two signed in users can chat instantly across browser windows. A message is neve
 
 - **Stack:** TypeScript, Node, Express, PostgreSQL, React
 - **Protocol:** [docs/PROTOCOL.md](docs/PROTOCOL.md)
-- **Demo video:** TODO link
+- **Demo video:** https://drive.google.com/file/d/19kIv3U1WATZ-06gRO-12u3dWDB8vvcHC/view?usp=sharing
 ## Run it
 
 You just need Docker
